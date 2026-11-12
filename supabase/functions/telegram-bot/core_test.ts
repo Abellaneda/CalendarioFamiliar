@@ -51,22 +51,26 @@ Deno.test("escapeHtml", () => {
   assertEquals(escapeHtml("a<b>&c"), "a&lt;b&gt;&amp;c");
 });
 
-Deno.test("Google: evento con hora usa hora local de Madrid", () => {
+Deno.test("Google: evento con hora usa hora local de Madrid y limpia date", () => {
   const body = buildGoogleBody({
     titulo: "t", descripcion: "", ubicacion: null, todoElDia: false, recurrencia: null,
     fechaInicio: "2026-10-28T16:00:00.000Z", fechaFin: "2026-10-28T19:30:00.000Z"
-  }) as { start: { dateTime: string }; end: { dateTime: string } };
+  }) as { start: { dateTime: string; date: unknown }; end: { dateTime: string; date: unknown } };
   assertEquals(body.start.dateTime, "2026-10-28T17:00:00");
+  assertEquals(body.start.date, null);
   assertEquals(body.end.dateTime, "2026-10-28T20:30:00");
+  assertEquals(body.end.date, null);
 });
 
-Deno.test("Google: día completo tiene fin exclusivo (+1 día)", () => {
+Deno.test("Google: día completo tiene fin exclusivo (+1 día) y limpia dateTime", () => {
   const body = buildGoogleBody({
     titulo: "t", descripcion: "", ubicacion: null, todoElDia: true, recurrencia: null,
     fechaInicio: localToIso("2026-10-28T00:00:00")!, fechaFin: localToIso("2026-10-28T23:59:59")!
-  }) as { start: { date: string }; end: { date: string } };
+  }) as { start: { date: string; dateTime: unknown }; end: { date: string; dateTime: unknown } };
   assertEquals(body.start.date, "2026-10-28");
+  assertEquals(body.start.dateTime, null);
   assertEquals(body.end.date, "2026-10-29");
+  assertEquals(body.end.dateTime, null);
 });
 
 Deno.test("duplicados: títulos parecidos", () => {

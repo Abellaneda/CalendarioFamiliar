@@ -66,17 +66,17 @@ const calUrl = (suffix = "") => `${API}/${encodeURIComponent(config.googleCalend
 
 /** Convierte nuestros datos al cuerpo que espera Google. */
 export function buildGoogleBody(e: DatosEventoGoogle): Record<string, unknown> {
-  let start: Record<string, string>;
-  let end: Record<string, string>;
+  let start: Record<string, unknown>;
+  let end: Record<string, unknown>;
   if (e.todoElDia) {
     const d1 = isoToLocalDate(e.fechaInicio);
     let d2 = addDays(isoToLocalDate(e.fechaFin), 1); // en Google el fin de un evento de día completo es exclusivo
     if (d2 <= d1) d2 = addDays(d1, 1);
-    start = { date: d1 };
-    end = { date: d2 };
+    start = { date: d1, dateTime: null };
+    end = { date: d2, dateTime: null };
   } else {
-    start = { dateTime: isoToLocal(e.fechaInicio), timeZone: TZ };
-    end = { dateTime: isoToLocal(e.fechaFin), timeZone: TZ };
+    start = { dateTime: isoToLocal(e.fechaInicio), date: null, timeZone: TZ };
+    end = { dateTime: isoToLocal(e.fechaFin), date: null, timeZone: TZ };
   }
   const body: Record<string, unknown> = {
     summary: e.titulo,
