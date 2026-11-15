@@ -5,9 +5,8 @@ node_modules/
 deno.lock
 
 # Credenciales y variables de entorno secretas (NUNCA SUBIR A GIT)
-.env
-.env.local
-.env.*.local
+.env*
+!.env.example
 *.env
 service-account.json
 *serviceaccount*.json
