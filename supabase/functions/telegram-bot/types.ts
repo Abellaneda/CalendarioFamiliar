@@ -99,6 +99,7 @@ export interface GoogleEvent {
   description?: string;
   location?: string;
   htmlLink?: string;
+  transparency?: "opaque" | "transparent";
   start: { dateTime?: string; date?: string };
   end: { dateTime?: string; date?: string };
 }

@@ -84,6 +84,7 @@ export function buildGoogleBody(e: DatosEventoGoogle): Record<string, unknown> {
     location: e.ubicacion ?? "",
     start,
     end,
+    transparency: "transparent",
     reminders: {
       useDefault: false,
       overrides: [

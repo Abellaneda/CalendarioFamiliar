@@ -1,6 +1,6 @@
 import { assertEquals, assertNotEquals } from "jsr:@std/assert@1";
 import { addDays, buildRRule, escapeHtml, isoToLocal, localToIso, proximoCumple } from "./time.ts";
-import { buildGoogleBody } from "./google.ts";
+import { buildGoogleBody, insertGoogleEvent, updateGoogleEvent } from "./google.ts";
 import { normalizar, titulosParecidos, trocear } from "./format.ts";
 
 Deno.test("hora de invierno: 17:00 Madrid = 16:00 UTC", () => {
@@ -55,22 +55,109 @@ Deno.test("Google: evento con hora usa hora local de Madrid y limpia date", () =
   const body = buildGoogleBody({
     titulo: "t", descripcion: "", ubicacion: null, todoElDia: false, recurrencia: null,
     fechaInicio: "2026-10-28T16:00:00.000Z", fechaFin: "2026-10-28T19:30:00.000Z"
-  }) as { start: { dateTime: string; date: unknown }; end: { dateTime: string; date: unknown } };
+  }) as { start: { dateTime: string; date: unknown }; end: { dateTime: string; date: unknown }; transparency: string };
   assertEquals(body.start.dateTime, "2026-10-28T17:00:00");
   assertEquals(body.start.date, null);
   assertEquals(body.end.dateTime, "2026-10-28T20:30:00");
   assertEquals(body.end.date, null);
+  assertEquals(body.transparency, "transparent");
 });
 
 Deno.test("Google: día completo tiene fin exclusivo (+1 día) y limpia dateTime", () => {
   const body = buildGoogleBody({
     titulo: "t", descripcion: "", ubicacion: null, todoElDia: true, recurrencia: null,
     fechaInicio: localToIso("2026-10-28T00:00:00")!, fechaFin: localToIso("2026-10-28T23:59:59")!
-  }) as { start: { date: string; dateTime: unknown }; end: { date: string; dateTime: unknown } };
+  }) as { start: { date: string; dateTime: unknown }; end: { date: string; dateTime: unknown }; transparency: string };
   assertEquals(body.start.date, "2026-10-28");
   assertEquals(body.start.dateTime, null);
   assertEquals(body.end.date, "2026-10-29");
   assertEquals(body.end.dateTime, null);
+  assertEquals(body.transparency, "transparent");
+});
+
+Deno.test("Google: buildGoogleBody con recurrencia y colorId incluye transparency transparent", () => {
+  const body = buildGoogleBody({
+    titulo: "Natación", descripcion: "Piscina", ubicacion: "Polideportivo", todoElDia: false,
+    recurrencia: "RRULE:FREQ=WEEKLY;BYDAY=TU", colorId: "5",
+    fechaInicio: "2026-10-28T16:00:00.000Z", fechaFin: "2026-10-28T17:00:00.000Z"
+  }) as { transparency: string; recurrence?: string[]; colorId?: string };
+  assertEquals(body.transparency, "transparent");
+  assertEquals(body.recurrence, ["RRULE:FREQ=WEEKLY;BYDAY=TU"]);
+  assertEquals(body.colorId, "5");
+});
+
+Deno.test("Google: insertGoogleEvent (POST) y updateGoogleEvent (PATCH) serializan transparency transparent", async () => {
+  const originalFetch = globalThis.fetch;
+  const captured: Array<{ url: string; method: string; body: string }> = [];
+
+  globalThis.fetch = (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    if (url === "https://oauth2.googleapis.com/token") {
+      return Promise.resolve(
+        new Response(JSON.stringify({ access_token: "stub-token" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" }
+        })
+      );
+    }
+    captured.push({
+      url,
+      method: init?.method ?? "GET",
+      body: typeof init?.body === "string" ? init.body : ""
+    });
+    return Promise.resolve(
+      new Response(
+        JSON.stringify({
+          id: "evt-123",
+          summary: "t",
+          transparency: "transparent",
+          start: { dateTime: "2026-10-28T17:00:00" },
+          end: { dateTime: "2026-10-28T18:00:00" }
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      )
+    );
+  };
+
+  try {
+    const inserted = await insertGoogleEvent({
+      titulo: "Nuevo",
+      descripcion: "Desc",
+      ubicacion: null,
+      todoElDia: false,
+      recurrencia: null,
+      fechaInicio: "2026-10-28T16:00:00.000Z",
+      fechaFin: "2026-10-28T17:00:00.000Z"
+    });
+    assertEquals(inserted.transparency, "transparent");
+
+    const updated = await updateGoogleEvent("evt-123", {
+      titulo: "Editado",
+      descripcion: "Desc",
+      ubicacion: "Casa",
+      todoElDia: false,
+      recurrencia: null,
+      colorId: "3",
+      fechaInicio: "2026-10-28T16:00:00.000Z",
+      fechaFin: "2026-10-28T17:00:00.000Z"
+    });
+    assertEquals(updated.transparency, "transparent");
+
+    assertEquals(captured.length, 2);
+    assertEquals(captured[0].method, "POST");
+    assertEquals(captured[0].body.includes('"transparency":"transparent"'), true);
+    assertEquals((JSON.parse(captured[0].body) as { transparency: string }).transparency, "transparent");
+
+    assertEquals(captured[1].method, "PATCH");
+    assertEquals(captured[1].url.endsWith("/events/evt-123"), true);
+    assertEquals(captured[1].body.includes('"transparency":"transparent"'), true);
+    const patchPayload = JSON.parse(captured[1].body) as { transparency: string; recurrence: unknown; colorId: string };
+    assertEquals(patchPayload.transparency, "transparent");
+    assertEquals(patchPayload.recurrence, null);
+    assertEquals(patchPayload.colorId, "3");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
 
 Deno.test("duplicados: títulos parecidos", () => {
