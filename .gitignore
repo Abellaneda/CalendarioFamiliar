@@ -12,7 +12,6 @@ service-account.json
 *serviceaccount*.json
 *credentials*.json
 gen-lang-client-*.json
-supabase/functions/**/config.ts
 deploy_final.json
 *deploy*.json
 dist.js

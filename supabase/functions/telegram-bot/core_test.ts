@@ -89,6 +89,28 @@ Deno.test("Google: buildGoogleBody con recurrencia y colorId incluye transparenc
 Deno.test("Google: insertGoogleEvent (POST) y updateGoogleEvent (PATCH) serializan transparency transparent", async () => {
   const originalFetch = globalThis.fetch;
   const captured: Array<{ url: string; method: string; body: string }> = [];
+  const prevPrivateKey = Deno.env.get("GOOGLE_PRIVATE_KEY");
+  const prevClientEmail = Deno.env.get("GOOGLE_CLIENT_EMAIL");
+  const prevCalendarId = Deno.env.get("GOOGLE_CALENDAR_ID");
+
+  const keyPair = await crypto.subtle.generateKey(
+    {
+      name: "RSASSA-PKCS1-v1_5",
+      modulusLength: 2048,
+      publicExponent: new Uint8Array([1, 0, 1]),
+      hash: "SHA-256"
+    },
+    true,
+    ["sign", "verify"]
+  );
+  const pkcs8 = new Uint8Array(await crypto.subtle.exportKey("pkcs8", keyPair.privateKey));
+  let binary = "";
+  for (let i = 0; i < pkcs8.length; i++) binary += String.fromCharCode(pkcs8[i]);
+  const testPem = `-----BEGIN PRIVATE KEY-----\n${btoa(binary)}\n-----END PRIVATE KEY-----`;
+
+  Deno.env.set("GOOGLE_PRIVATE_KEY", testPem);
+  Deno.env.set("GOOGLE_CLIENT_EMAIL", "test@example.iam.gserviceaccount.com");
+  Deno.env.set("GOOGLE_CALENDAR_ID", "test@group.calendar.google.com");
 
   globalThis.fetch = (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
@@ -157,6 +179,12 @@ Deno.test("Google: insertGoogleEvent (POST) y updateGoogleEvent (PATCH) serializ
     assertEquals(patchPayload.colorId, "3");
   } finally {
     globalThis.fetch = originalFetch;
+    if (prevPrivateKey === undefined) Deno.env.delete("GOOGLE_PRIVATE_KEY");
+    else Deno.env.set("GOOGLE_PRIVATE_KEY", prevPrivateKey);
+    if (prevClientEmail === undefined) Deno.env.delete("GOOGLE_CLIENT_EMAIL");
+    else Deno.env.set("GOOGLE_CLIENT_EMAIL", prevClientEmail);
+    if (prevCalendarId === undefined) Deno.env.delete("GOOGLE_CALENDAR_ID");
+    else Deno.env.set("GOOGLE_CALENDAR_ID", prevCalendarId);
   }
 });
 
